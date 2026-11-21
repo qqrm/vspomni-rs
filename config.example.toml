@@ -1,0 +1,34 @@
+# Example vspomni-rs configuration.
+# Copy to ~/.config/vspomni/config.toml (or set VSPOMNI_CONFIG=/path/to/this).
+#
+# Every source is optional. Built-in defaults are added automatically for
+# OpenCode, Codex and Claude Code; list a source here only to override its
+# default path or to add a custom one.
+
+# [[sources]]
+# type = "opencode"
+# db = "/home/user/.local/share/opencode/opencode.db"
+
+# [[sources]]
+# type = "codex"
+# db = "/home/user/.codex/state_5.sqlite"
+
+# [[sources]]
+# type = "claude"
+# dir = "/home/user/.claude/projects"
+
+# Custom SQLite database from another harness.
+# [[sources]]
+# type = "sqlite"
+# name = "my-harness"
+# path = "/home/user/.my-harness/sessions.db"
+# table = "sessions"
+# [sources.credentials]
+# env = "MY_HARNESS_TOKEN"
+# header = "Authorization: Bearer ${MY_HARNESS_TOKEN}"
+
+# Custom JSONL log directory.
+# [[sources]]
+# type = "jsonl"
+# name = "my-logs"
+# path = "/home/user/.my-harness/logs"

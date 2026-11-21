@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            archive: tar.gz
+    env:
+      TAG: ${{ github.ref_name }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET"
+
+      - name: Package (tar.gz)
+        if: matrix.archive == 'tar.gz'
+        run: |
+          mkdir -p dist
+          tar -czf "dist/vspomni-rs-${TAG}-${TARGET}.tar.gz" \
+            -C "target/${TARGET}/release" vspomni
+          (cd dist && sha256sum ./*.tar.gz | tee "vspomni-rs-${TAG}-${TARGET}.tar.gz.sha256" >/dev/null)
+
+      - name: Package (zip)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "target/${env:TARGET}/release/vspomni.exe" `
+            -DestinationPath "dist/vspomni-rs-${env:TAG}-${env:TARGET}.zip"
+          $hash = Get-FileHash "dist/vspomni-rs-${env:TAG}-${env:TARGET}.zip" -Algorithm SHA256
+          "${env:TAG}-${env:TARGET}  $($hash.Hash)" |
+            Out-File -Encoding ascii "dist/vspomni-rs-${env:TAG}-${env:TARGET}.zip.sha256"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" \
+            --repo "${{ github.repository }}" \
+            --generate-notes \
+            "dist/vspomni-rs-${TAG}-${TARGET}.tar.gz" \
+            "dist/vspomni-rs-${TAG}-${TARGET}.tar.gz.sha256" \
+            "dist/vspomni-rs-${TAG}-${TARGET}.zip" \
+            "dist/vspomni-rs-${TAG}-${TARGET}.zip.sha256"

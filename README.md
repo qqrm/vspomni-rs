@@ -1,0 +1,124 @@
+# vspomni-rs
+
+**Universal memory search across local agent harness sessions.**
+
+One tool to find and read past sessions from OpenCode, Codex, Claude Code and any custom source — regardless of which harness you were using. Written in Rust, exposed as both a CLI and an MCP server.
+
+## Why
+
+When you work across several agent harnesses, your session history is scattered:
+
+- OpenCode → `~/.local/share/opencode/opencode.db` (SQLite, tables `session_v2` / `session_message`)
+- Codex → `~/.codex/state_5.sqlite` (SQLite, table `threads`)
+- Claude Code → `~/.claude/projects/**/*.jsonl`
+
+`vspomni-rs` reads all of them, normalises the results into one `Session` shape, and lets you search or read a specific session with a single command. Custom sources can be added through a config file — no recompilation needed.
+
+## Features
+
+- 🔍 **Unified search** over session titles and message bodies
+- 🧩 **Pluggable sources** — built-in harness defaults + arbitrary SQLite/JSONL sources
+- 🖥️ **CLI and MCP** — same engine, two frontends
+- 🔐 **Credentials stay in config** — never logged, env-variable indirection
+- ⚡ **Rust** — strict CI (`fmt`, `clippy -D warnings`, `nextest`, `cargo audit/deny/machete`, `zizmor`, `actionlint`)
+
+## Install
+
+From crates.io (once published):
+
+```bash
+cargo install vspomni-rs
+```
+
+From source:
+
+```bash
+git clone https://github.com/qqrm/vspomni-rs
+cd vspomni-rs
+cargo build --release --locked
+```
+
+## CLI usage
+
+```bash
+# Recent sessions across all sources
+vspomni recent --limit 20
+
+# Search everything for a phrase
+vspomni search "traffic monitor" --limit 20
+
+# JSON output for scripting
+vspomni search "renovate" --format json
+
+# Read one session's message history
+vspomni messages ses_0123456789abcdef --limit 50
+
+# Show effective sources
+vspomni sources
+```
+
+## MCP setup
+
+Add to your harness MCP config (example for OpenCode-style configs):
+
+```json
+{
+  "mcpServers": {
+    "vspomni": {
+      "type": "local",
+      "command": ["vspomni", "mcp"],
+      "enabled": true
+    }
+  }
+}
+```
+
+The server speaks JSON-RPC 2.0 over stdio and exposes one tool, `vspomni`, with arguments:
+
+| Argument | Type | Description |
+|---|---|---|
+| `query` | string | Text to search in titles/messages |
+| `session_id` | string | Return full history for a specific session |
+| `limit` | integer | Max results (1–200, default 20) |
+
+## Configuration
+
+Config is loaded from (first match wins):
+
+1. `--config /path/to/config.toml`
+2. `$VSPOMNI_CONFIG`
+3. `~/.config/vspomni/config.toml`
+
+See [`config.example.toml`](config.example.toml). Built-in harness sources are always added unless you override them by listing the same `type`. Custom `sqlite` / `jsonl` sources are appended.
+
+## Platform notes
+
+Session databases live on the machine where the harness runs. If you run
+`vspomni-rs` inside WSL2 but OpenCode runs on Windows, opening
+`/mnt/c/.../opencode.db` may fail with `disk I/O error` — the drvfs mount does
+not support SQLite's WAL locking reliably. Workarounds:
+
+- run the native Windows binary (recommended) so the database is on a native filesystem;
+- or copy `opencode.db` into WSL2 first and point the source at the copy.
+
+Codex (`~/.codex/state_5.sqlite`) and Claude (`~/.claude/projects`) work
+normally from WSL2 when they are on the ext4 filesystem.
+
+## Security
+
+- Sources are opened **read-only** — the tool never writes to your session databases.
+- Credentials are referenced via environment variables and never logged.
+- CI includes dependency advisories (`cargo audit`), source/licence policy (`cargo deny`), unused-dependency checks (`cargo machete`), and workflow hardening (`zizmor`, `actionlint`).
+
+## Local validation
+
+```bash
+cargo fmt --all -- --check
+cargo check --tests --benches
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test
+```
+
+## License
+
+MIT OR Apache-2.0, at your option.
