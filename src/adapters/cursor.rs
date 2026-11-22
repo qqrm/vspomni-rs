@@ -55,10 +55,16 @@ impl CursorAdapter {
             .query_row(
                 "SELECT value FROM ItemTable WHERE key='composer.composerHeaders'",
                 [],
-                |row| row.get::<_, String>(0),
+                |row| match row.get_ref(0)? {
+                    rusqlite::types::ValueRef::Text(bytes)
+                    | rusqlite::types::ValueRef::Blob(bytes) => {
+                        Ok(String::from_utf8_lossy(bytes).into_owned())
+                    }
+                    _ => Ok(String::new()),
+                },
             )
             .optional()?;
-        let Some(value) = value else {
+        let Some(value) = value.filter(|v| !v.is_empty()) else {
             return Ok(Vec::new());
         };
         let parsed: Value = serde_json::from_str(&value)?;
@@ -155,5 +161,26 @@ mod tests {
     fn skips_headers_without_id() {
         let headers = vec![json!({ "name": "no id" })];
         assert!(headers_to_sessions(&headers).is_empty());
+    }
+
+    /// Optional real-data probe. Run with:
+    /// `cargo nextest run cursor_real_db -- --ignored`
+    #[test]
+    #[ignore = "requires a local Cursor installation"]
+    fn cursor_real_db() {
+        use super::CursorAdapter;
+        use crate::adapters::Adapter;
+
+        let path = std::env::var("VSPOMNI_CURSOR_DB")
+            .ok()
+            .map(std::path::PathBuf::from);
+        let adapter = CursorAdapter::new(path).expect("no path");
+        let sessions = adapter.recent(10).expect("failed to read Cursor DB");
+        assert!(
+            !sessions.is_empty(),
+            "Cursor adapters found no sessions; DB={}",
+            std::env::var("VSPOMNI_CURSOR_DB").unwrap_or_default()
+        );
+        println!("first: {:?}", sessions[0]);
     }
 }

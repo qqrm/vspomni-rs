@@ -15,11 +15,17 @@ impl OpencodeAdapter {
     pub fn new(db: Option<PathBuf>) -> Result<Self> {
         let db = match db {
             Some(p) => p,
-            None => dirs::data_dir()
-                .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
-                .context("cannot resolve data directory")?
-                .join("opencode")
-                .join("opencode.db"),
+            None => {
+                // OpenCode uses $HOME/.local/share/opencode/opencode.db on both
+                // Windows and Unix — NOT the platform data_dir (Roaming on
+                // Windows), which is a common source of "file not found".
+                dirs::home_dir()
+                    .context("cannot resolve home directory")?
+                    .join(".local")
+                    .join("share")
+                    .join("opencode")
+                    .join("opencode.db")
+            }
         };
         Ok(Self { db })
     }
