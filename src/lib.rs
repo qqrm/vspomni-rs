@@ -19,6 +19,7 @@ impl Registry {
         let mut has_opencode = false;
         let mut has_codex = false;
         let mut has_claude = false;
+        let mut has_cursor = false;
 
         for source in &cfg.sources {
             match source {
@@ -35,6 +36,10 @@ impl Registry {
                 SourceConfig::Claude { dir } => {
                     adapters.push(Box::new(adapters::claude::ClaudeAdapter::new(dir.clone())?));
                     has_claude = true;
+                }
+                SourceConfig::Cursor { db } => {
+                    adapters.push(Box::new(adapters::cursor::CursorAdapter::new(db.clone())?));
+                    has_cursor = true;
                 }
                 SourceConfig::Sqlite {
                     name, path, table, ..
@@ -62,6 +67,9 @@ impl Registry {
         }
         if !has_claude {
             adapters.push(Box::new(adapters::claude::ClaudeAdapter::new(None)?));
+        }
+        if !has_cursor {
+            adapters.push(Box::new(adapters::cursor::CursorAdapter::new(None)?));
         }
 
         Ok(Self { adapters })

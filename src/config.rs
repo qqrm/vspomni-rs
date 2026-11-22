@@ -22,6 +22,8 @@ pub enum SourceConfig {
     Codex { db: Option<PathBuf> },
     /// Claude Code JSONL session files under a directory.
     Claude { dir: Option<PathBuf> },
+    /// Cursor's state.vscdb (composer chat headers).
+    Cursor { db: Option<PathBuf> },
     /// Arbitrary SQLite database; usable for home-grown / future harnesses.
     Sqlite {
         name: String,

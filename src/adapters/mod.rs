@@ -1,5 +1,6 @@
 pub mod claude;
 pub mod codex;
+pub mod cursor;
 pub mod jsonl;
 pub mod opencode;
 pub mod sqlite;

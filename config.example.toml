@@ -17,6 +17,10 @@
 # type = "claude"
 # dir = "/home/user/.claude/projects"
 
+# [[sources]]
+# type = "cursor"
+# db = "/home/user/.config/Cursor/User/globalStorage/state.vscdb"
+
 # Custom SQLite database from another harness.
 # [[sources]]
 # type = "sqlite"

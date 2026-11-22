@@ -11,6 +11,7 @@ When you work across several agent harnesses, your session history is scattered:
 - OpenCode → `~/.local/share/opencode/opencode.db` (SQLite, tables `session_v2` / `session_message`)
 - Codex → `~/.codex/state_5.sqlite` (SQLite, table `threads`)
 - Claude Code → `~/.claude/projects/**/*.jsonl`
+- Cursor → `%APPDATA%/Cursor/User/globalStorage/state.vscdb` (Windows) or `~/.config/Cursor/User/globalStorage/state.vscdb` (Linux/macOS), key `composer.composerHeaders`
 
 `vspomni-rs` reads all of them, normalises the results into one `Session` shape, and lets you search or read a specific session with a single command. Custom sources can be added through a config file — no recompilation needed.
 
