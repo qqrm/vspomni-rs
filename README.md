@@ -25,11 +25,15 @@ When you work across several agent harnesses, your session history is scattered:
 
 ## Install
 
-From crates.io (once published):
+From crates.io:
 
 ```bash
 cargo install vspomni-rs
+# or pin the version:
+cargo install vspomni-rs --version 0.0.1 --locked
 ```
+
+Published at <https://crates.io/crates/vspomni-rs>. Requires Rust 1.100+.
 
 From source:
 
