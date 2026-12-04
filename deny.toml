@@ -1,6 +1,8 @@
 [advisories]
 yanked = "warn"
-ignore = []
+# chrono is flagged unmaintained (RUSTSEC-2026-0543) but is the de-facto
+# standard date library; ignore this advisory instead of migrating.
+ignore = ["RUSTSEC-2026-0543"]
 
 [licenses]
 allow = [
@@ -9,6 +11,8 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
+    # option-ext (via dirs-sys): weak copyleft, per-file only, fine as a dependency
+    "MPL-2.0",
     "Unicode-3.0",
     "Zlib",
 ]

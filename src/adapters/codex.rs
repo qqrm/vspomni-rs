@@ -101,3 +101,90 @@ impl Adapter for CodexAdapter {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::CodexAdapter;
+    use crate::adapters::Adapter;
+    use rusqlite::Connection;
+
+    fn fixture_db() -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("state_5.sqlite");
+        let con = Connection::open(&path).expect("create db");
+        con.execute_batch(
+            "CREATE TABLE threads (
+                id TEXT PRIMARY KEY,
+                title TEXT,
+                name TEXT,
+                first_user_message TEXT,
+                preview TEXT,
+                cwd TEXT,
+                model TEXT,
+                created_at INTEGER,
+                updated_at INTEGER,
+                created_at_ms INTEGER,
+                updated_at_ms INTEGER
+            );
+            INSERT INTO threads (id, title, name, first_user_message, preview, cwd, model, created_at, updated_at, created_at_ms, updated_at_ms)
+            VALUES
+                ('t1', 'Refactor parser', NULL, 'please refactor the parser', 'refactor preview', '/work/x', 'gpt-5', NULL, NULL, 1000, 2000),
+                ('t2', NULL, 'Named thread', 'deploy instructions here', NULL, '/work/y', NULL, 1, 3, NULL, NULL);",
+        )
+        .expect("seed");
+        drop(con);
+        (dir, path)
+    }
+
+    #[test]
+    fn recent_orders_by_ms_or_seconds_timestamp() {
+        let (_dir, path) = fixture_db();
+        let adapter = CodexAdapter::new(Some(path)).expect("adapter");
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(
+            sessions[0].id, "t2",
+            "seconds timestamps win over small ms values"
+        );
+        assert_eq!(sessions[1].id, "t1");
+        assert_eq!(sessions[1].title, "Refactor parser");
+        assert_eq!(sessions[1].directory, "/work/x");
+        assert_eq!(
+            sessions[1].preview.as_deref(),
+            Some("please refactor the parser"),
+            "first_user_message takes precedence over preview"
+        );
+    }
+
+    #[test]
+    fn title_falls_back_to_name_then_first_message() {
+        let (_dir, path) = fixture_db();
+        let adapter = CodexAdapter::new(Some(path)).expect("adapter");
+        let sessions = adapter.recent(10).expect("recent");
+        let t2 = sessions.iter().find(|s| s.id == "t2").expect("t2");
+        assert_eq!(t2.title, "Named thread");
+    }
+
+    #[test]
+    fn search_hits_title_message_and_cwd() {
+        let (_dir, path) = fixture_db();
+        let adapter = CodexAdapter::new(Some(path)).expect("adapter");
+        let by_title = adapter.search("Refactor", 10).expect("search");
+        assert_eq!(by_title.len(), 1);
+        assert_eq!(by_title[0].id, "t1");
+        assert_eq!(by_title[0].matches.len(), 1);
+        assert_eq!(by_title[0].matches[0].kind, "thread");
+        let by_message = adapter.search("deploy instructions", 10).expect("search");
+        assert_eq!(by_message.len(), 1);
+        assert_eq!(by_message[0].id, "t2");
+        let by_cwd = adapter.search("/work/y", 10).expect("search");
+        assert_eq!(by_cwd.len(), 1);
+    }
+
+    #[test]
+    fn search_without_hits_returns_empty() {
+        let (_dir, path) = fixture_db();
+        let adapter = CodexAdapter::new(Some(path)).expect("adapter");
+        assert!(adapter.search("zzz", 10).expect("search").is_empty());
+    }
+}

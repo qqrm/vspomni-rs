@@ -172,7 +172,114 @@ fn extract_text(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::extract_text;
+    use super::{OpencodeAdapter, extract_text};
+    use crate::adapters::Adapter;
+    use rusqlite::Connection;
+
+    fn fixture_db() -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("opencode.db");
+        let con = Connection::open(&path).expect("create db");
+        con.execute_batch(
+            "CREATE TABLE session_v2 (
+                id TEXT PRIMARY KEY,
+                title TEXT,
+                directory TEXT NOT NULL,
+                agent TEXT,
+                model TEXT,
+                time_created INTEGER,
+                time_updated INTEGER,
+                cost REAL,
+                tokens_input INTEGER,
+                tokens_output INTEGER,
+                tokens_reasoning INTEGER
+            );
+            CREATE TABLE session_message (
+                session_id TEXT NOT NULL,
+                type TEXT NOT NULL,
+                seq INTEGER NOT NULL,
+                time_created INTEGER,
+                data TEXT NOT NULL
+            );
+            INSERT INTO session_v2 (id, title, directory, agent, model, time_created, time_updated, cost, tokens_input, tokens_output, tokens_reasoning)
+            VALUES
+                ('ses_a', 'Alpha fix', '/work/alpha', 'build', 'gpt-5', 1000, 2000, 0.1, 10, 20, 30),
+                ('ses_b', 'Beta deploy', '/work/beta', 'build', NULL, 1500, 3000, 0.0, 0, 0, 0);
+            INSERT INTO session_message (session_id, type, seq, time_created, data)
+            VALUES
+                ('ses_a', 'user', 1, 1000, '{\"text\":\"hello alpha\"}'),
+                ('ses_a', 'assistant', 2, 1001, '{\"content\":[{\"type\":\"text\",\"text\":\"answer alpha\"}]}'),
+                ('ses_b', 'user', 1, 1500, '{\"text\":\"deploy the beta now\"}');",
+        )
+        .expect("seed");
+        drop(con);
+        (dir, path)
+    }
+
+    #[test]
+    fn recent_returns_sessions_newest_first() {
+        let (_dir, path) = fixture_db();
+        let adapter = OpencodeAdapter::new(Some(path)).expect("adapter");
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(sessions[0].id, "ses_b");
+        assert_eq!(sessions[1].id, "ses_a");
+        assert_eq!(sessions[1].title, "Alpha fix");
+        assert_eq!(sessions[1].directory, "/work/alpha");
+        assert_eq!(sessions[1].model.as_deref(), Some("gpt-5"));
+        assert!(sessions[1].time_created.is_some());
+    }
+
+    #[test]
+    fn recent_respects_limit() {
+        let (_dir, path) = fixture_db();
+        let adapter = OpencodeAdapter::new(Some(path)).expect("adapter");
+        assert_eq!(adapter.recent(1).expect("recent").len(), 1);
+    }
+
+    #[test]
+    fn search_matches_title() {
+        let (_dir, path) = fixture_db();
+        let adapter = OpencodeAdapter::new(Some(path)).expect("adapter");
+        let hits = adapter.search("Alpha", 10).expect("search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "ses_a");
+        assert!(!hits[0].matches.is_empty());
+    }
+
+    #[test]
+    fn search_matches_message_body() {
+        let (_dir, path) = fixture_db();
+        let adapter = OpencodeAdapter::new(Some(path)).expect("adapter");
+        let hits = adapter.search("deploy the beta", 10).expect("search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "ses_b");
+    }
+
+    #[test]
+    fn search_without_hits_returns_empty() {
+        let (_dir, path) = fixture_db();
+        let adapter = OpencodeAdapter::new(Some(path)).expect("adapter");
+        assert!(
+            adapter
+                .search("no-such-text", 10)
+                .expect("search")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn messages_return_newest_first_with_limit() {
+        let (_dir, path) = fixture_db();
+        let adapter = OpencodeAdapter::new(Some(path)).expect("adapter");
+        let messages = adapter.messages("ses_a", 10).expect("messages");
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].seq, 2);
+        assert_eq!(messages[0].kind, "assistant");
+        assert_eq!(messages[0].preview, "answer alpha");
+        let limited = adapter.messages("ses_a", 1).expect("messages");
+        assert_eq!(limited.len(), 1);
+    }
 
     #[test]
     fn extracts_plain_text_field() {
@@ -187,7 +294,19 @@ mod tests {
     }
 
     #[test]
+    fn extracts_tool_call() {
+        let raw = r#"{"content":[{"type":"tool","name":"bash"}]}"#;
+        assert_eq!(extract_text(raw), "[tool] bash");
+    }
+
+    #[test]
     fn falls_back_on_non_json() {
         assert_eq!(extract_text("plain"), "plain");
+    }
+
+    #[test]
+    fn falls_back_on_empty_extraction() {
+        let raw = r#"{"content":[{"type":"image"}]}"#;
+        assert_eq!(extract_text(raw), raw);
     }
 }

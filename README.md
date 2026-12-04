@@ -1,12 +1,16 @@
 # vspomni-rs
 
+[![CI](https://github.com/qqrm/vspomni-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/qqrm/vspomni-rs/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/vspomni-rs.svg)](https://crates.io/crates/vspomni-rs)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+
 **Universal memory search across local agent harness sessions.**
 
 One tool to find and read past sessions from OpenCode, Codex, Claude Code and any custom source — regardless of which harness you were using. Written in Rust, exposed as both a CLI and an MCP server.
 
 ## Why
 
-When you work across several agent harnesses, your session history is scattered:
+When you work across several agent harnesses, "where did we solve this before?" turns into archaeology: every harness keeps its own session store, in its own format, in its own location. `vspomni-rs` reads all of them natively, normalizes sessions into one shape, and answers that question with a single command:
 
 - OpenCode → `~/.local/share/opencode/opencode.db` (SQLite, tables `session_v2` / `session_message`)
 - Codex → `~/.codex/state_5.sqlite` (SQLite, table `threads`)
@@ -60,6 +64,17 @@ vspomni messages ses_0123456789abcdef --limit 50
 
 # Show effective sources
 vspomni sources
+```
+
+Example output of `vspomni search "traffic monitor"`:
+
+```text
+opencode  ses_0123456789abcdef  2026-12-01 14:32 — TrafficMonitor battery plugin
+          C:\work\traffic-monitor
+          [user] add a battery plugin for the AI usage meter...
+codex     t-9f8e7d6c            2026-11-28 09:15 — review hot-reload fix
+          /work/traffic-monitor
+          [thread] please review the hot reload fix for TrafficMonitor...
 ```
 
 ## MCP setup

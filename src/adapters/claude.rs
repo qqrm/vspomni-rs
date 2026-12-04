@@ -214,3 +214,79 @@ impl Adapter for ClaudeAdapter {
         Ok(out)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ClaudeAdapter;
+    use crate::adapters::Adapter;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn write_session(dir: &std::path::Path, project: &str, file: &str) -> PathBuf {
+        let proj = dir.join(project);
+        fs::create_dir_all(&proj).expect("mkdir");
+        let path = proj.join(file);
+        fs::write(
+            &path,
+            concat!(
+                "{\"type\":\"user\",\"cwd\":\"/work/proj\",\"sessionId\":\"sid-1\",\"timestamp\":\"2026-11-01T10:00:00Z\",\"message\":{\"content\":\"fix the login bug\"}}\n",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-11-01T10:01:00Z\",\"message\":{\"model\":\"opus\",\"content\":[{\"type\":\"text\",\"text\":\"looking at login.rs\"},{\"type\":\"tool_use\",\"name\":\"grep\"}]}}\n",
+                "{\"type\":\"summary\",\"timestamp\":\"2026-11-01T10:02:00Z\"}\n",
+                "not json at all\n",
+                "{\"type\":\"user\",\"timestamp\":\"2026-11-01T10:03:00Z\",\"message\":{\"content\":\"thanks, deployed\"}}\n"
+            ),
+        )
+        .expect("write");
+        path
+    }
+
+    #[test]
+    fn recent_reads_project_dirs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_session(dir.path(), "project-a", "session-one.jsonl");
+        let adapter = ClaudeAdapter::new(Some(dir.path().to_path_buf())).expect("adapter");
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 1);
+        let s = &sessions[0];
+        assert_eq!(s.source, "claude");
+        assert_eq!(s.id, "sid-1");
+        assert_eq!(s.title, "session-one");
+        assert_eq!(s.directory, "/work/proj");
+        assert_eq!(s.model.as_deref(), Some("opus"));
+        assert_eq!(s.preview.as_deref(), Some("fix the login bug"));
+        assert!(s.time_updated.is_some());
+    }
+
+    #[test]
+    fn search_finds_matching_messages_and_skips_non_user_assistant() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_session(dir.path(), "project-a", "session-one.jsonl");
+        let adapter = ClaudeAdapter::new(Some(dir.path().to_path_buf())).expect("adapter");
+        let hits = adapter.search("deployed", 10).expect("search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].matches.len(), 1);
+        assert_eq!(hits[0].matches[0].kind, "user");
+        assert_eq!(hits[0].matches[0].preview, "thanks, deployed");
+        // search is case-insensitive
+        let hits_upper = adapter.search("DEPLOYED", 10).expect("search");
+        assert_eq!(hits_upper.len(), 1);
+        // "summary" and invalid lines never become matches
+        assert!(adapter.search("summary", 10).expect("search").is_empty());
+    }
+
+    #[test]
+    fn search_without_hits_returns_empty() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_session(dir.path(), "project-a", "session-one.jsonl");
+        let adapter = ClaudeAdapter::new(Some(dir.path().to_path_buf())).expect("adapter");
+        assert!(adapter.search("no-such", 10).expect("search").is_empty());
+    }
+
+    #[test]
+    fn missing_dir_returns_empty_recent() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let adapter = ClaudeAdapter::new(Some(dir.path().join("nope"))).expect("adapter");
+        assert!(adapter.recent(10).expect("recent").is_empty());
+        assert!(adapter.search("x", 10).expect("search").is_empty());
+    }
+}
