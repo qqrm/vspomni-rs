@@ -44,9 +44,11 @@ jobs:
       # rust-toolchain.toml pins channel 1.100.0; the action installs the
       # target only for "stable", so add it for the pinned channel too.
       - name: Add target for pinned toolchain
+        shell: bash
         run: rustup target add "$TARGET"
 
       - name: Build
+        shell: bash
         run: cargo build --release --locked --target "$TARGET"
 
       - name: Package (tar.gz)
