@@ -136,6 +136,7 @@ impl Adapter for CursorAdapter {
 #[cfg(test)]
 mod tests {
     use super::headers_to_sessions;
+    use crate::adapters::Adapter;
     use serde_json::json;
 
     #[test]
@@ -161,6 +162,91 @@ mod tests {
     fn skips_headers_without_id() {
         let headers = vec![json!({ "name": "no id" })];
         assert!(headers_to_sessions(&headers).is_empty());
+    }
+
+    #[test]
+    fn falls_back_to_default_title_and_path_uri() {
+        let headers = vec![json!({
+            "composerId": "xyz",
+            "workspaceIdentifier": { "uri": { "path": "/home/user/proj" } }
+        })];
+        let sessions = headers_to_sessions(&headers);
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].title, "Cursor xyz");
+        assert_eq!(sessions[0].directory, "/home/user/proj");
+        assert!(sessions[0].time_created.is_none());
+    }
+
+    fn fixture_db(value_as_blob: bool) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("state.vscdb");
+        let con = rusqlite::Connection::open(&path).expect("create db");
+        con.execute_batch("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB);")
+            .expect("schema");
+        let headers = r#"{"allComposers":[
+            {"composerId":"c1","name":"Fix login","createdAt":2000,
+             "workspaceIdentifier":{"uri":{"fsPath":"/work/a"}}},
+            {"composerId":"c2","name":"Deploy","createdAt":1000,
+             "workspaceIdentifier":{"uri":{"fsPath":"/work/b"}}}
+        ]}"#;
+        if value_as_blob {
+            con.execute(
+                "INSERT INTO ItemTable (key, value) VALUES ('composer.composerHeaders', ?1)",
+                [rusqlite::types::Value::Blob(headers.as_bytes().to_vec())],
+            )
+            .expect("insert blob");
+        } else {
+            con.execute(
+                "INSERT INTO ItemTable (key, value) VALUES ('composer.composerHeaders', ?1)",
+                [rusqlite::types::Value::Text(headers.to_string())],
+            )
+            .expect("insert text");
+        }
+        drop(con);
+        (dir, path)
+    }
+
+    #[test]
+    fn recent_reads_item_table_text_value() {
+        let (_dir, path) = fixture_db(false);
+        let adapter = super::CursorAdapter::new(Some(path)).expect("adapter");
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(sessions[0].id, "c1", "newest createdAt first");
+        assert_eq!(sessions[0].title, "Fix login");
+        assert_eq!(sessions[0].directory, "/work/a");
+    }
+
+    #[test]
+    fn recent_reads_item_table_blob_value() {
+        let (_dir, path) = fixture_db(true);
+        let adapter = super::CursorAdapter::new(Some(path)).expect("adapter");
+        assert_eq!(adapter.recent(10).expect("recent").len(), 2);
+    }
+
+    #[test]
+    fn search_filters_by_title_and_directory() {
+        let (_dir, path) = fixture_db(false);
+        let adapter = super::CursorAdapter::new(Some(path)).expect("adapter");
+        let by_title = adapter.search("login", 10).expect("search");
+        assert_eq!(by_title.len(), 1);
+        assert_eq!(by_title[0].id, "c1");
+        let by_dir = adapter.search("/work/b", 10).expect("search");
+        assert_eq!(by_dir.len(), 1);
+        assert_eq!(by_dir[0].id, "c2");
+        assert!(adapter.search("zzz", 10).expect("search").is_empty());
+    }
+
+    #[test]
+    fn empty_item_table_returns_no_sessions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("state.vscdb");
+        let con = rusqlite::Connection::open(&path).expect("create db");
+        con.execute_batch("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB);")
+            .expect("schema");
+        drop(con);
+        let adapter = super::CursorAdapter::new(Some(path)).expect("adapter");
+        assert!(adapter.recent(10).expect("recent").is_empty());
     }
 
     /// Optional real-data probe. Run with:

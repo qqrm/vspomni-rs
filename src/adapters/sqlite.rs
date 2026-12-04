@@ -77,3 +77,78 @@ impl Adapter for GenericSqliteAdapter {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::GenericSqliteAdapter;
+    use crate::adapters::Adapter;
+    use rusqlite::Connection;
+
+    fn fixture_db() -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("custom.db");
+        let con = Connection::open(&path).expect("create db");
+        con.execute_batch(
+            "CREATE TABLE sessions (id TEXT, title TEXT, directory TEXT);
+             INSERT INTO sessions (id, title, directory) VALUES
+                ('s1', 'First session', '/work/one'),
+                ('s2', NULL, NULL),
+                ('s3', 'Deploy notes', '/work/deploy');",
+        )
+        .expect("seed");
+        drop(con);
+        (dir, path)
+    }
+
+    #[test]
+    fn recent_defaults_table_and_coalesces_nulls() {
+        let (_dir, path) = fixture_db();
+        let adapter = GenericSqliteAdapter::new("mydb".into(), path, None);
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 3);
+        assert_eq!(sessions[0].id, "s3", "rowid DESC order");
+        assert_eq!(sessions[0].source, "mydb");
+        assert_eq!(sessions[0].agent, "mydb");
+        let s2 = sessions.iter().find(|s| s.id == "s2").expect("s2");
+        assert_eq!(s2.title, "(untitled)");
+        assert_eq!(s2.directory, "");
+    }
+
+    #[test]
+    fn recent_respects_limit() {
+        let (_dir, path) = fixture_db();
+        let adapter = GenericSqliteAdapter::new("mydb".into(), path, None);
+        assert_eq!(adapter.recent(2).expect("recent").len(), 2);
+    }
+
+    #[test]
+    fn custom_table_name_is_used() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("custom.db");
+        let con = Connection::open(&path).expect("create db");
+        con.execute_batch(
+            "CREATE TABLE threads (id TEXT, title TEXT, directory TEXT);
+             INSERT INTO threads (id, title, directory) VALUES ('x', 'Y', '/z');",
+        )
+        .expect("seed");
+        drop(con);
+        let adapter = GenericSqliteAdapter::new("mydb".into(), path, Some("threads".into()));
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].title, "Y");
+    }
+
+    #[test]
+    fn search_hits_title_and_directory() {
+        let (_dir, path) = fixture_db();
+        let adapter = GenericSqliteAdapter::new("mydb".into(), path, None);
+        let by_title = adapter.search("Deploy", 10).expect("search");
+        assert_eq!(by_title.len(), 1);
+        assert_eq!(by_title[0].id, "s3");
+        assert_eq!(by_title[0].matches.len(), 1);
+        assert_eq!(by_title[0].matches[0].kind, "row");
+        let by_dir = adapter.search("/work/one", 10).expect("search");
+        assert_eq!(by_dir.len(), 1);
+        assert!(adapter.search("zzz", 10).expect("search").is_empty());
+    }
+}

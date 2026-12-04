@@ -132,3 +132,81 @@ impl Adapter for GenericJsonlAdapter {
         Ok(out)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::GenericJsonlAdapter;
+    use crate::adapters::Adapter;
+    use std::fs;
+
+    fn fixture_dir() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(
+            dir.path().join("one.jsonl"),
+            concat!(
+                "{\"type\":\"user\",\"text\":\"first question here\"}\n",
+                "{\"type\":\"assistant\",\"content\":\"second answer\"}\n",
+                "{\"type\":\"note\"}\n",
+                "garbage line\n",
+                "{\"type\":\"user\",\"text\":\"final deploy step\"}\n"
+            ),
+        )
+        .expect("write one");
+        fs::write(
+            dir.path().join("two.jsonl"),
+            "{\"type\":\"user\",\"text\":\"other\"}\n",
+        )
+        .expect("write two");
+        fs::write(dir.path().join("ignored.txt"), "{\"text\":\"nope\"}\n").expect("write txt");
+        dir
+    }
+
+    #[test]
+    fn recent_lists_jsonl_files_with_first_text_as_title() {
+        let dir = fixture_dir();
+        let adapter = GenericJsonlAdapter::new("logs".into(), dir.path().to_path_buf());
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 2, "txt file ignored");
+        let one = sessions.iter().find(|s| s.id == "one").expect("one");
+        assert_eq!(one.title, "first question here");
+        assert_eq!(one.preview.as_deref(), Some("first question here"));
+        assert_eq!(one.agent, "logs");
+        let two = sessions.iter().find(|s| s.id == "two").expect("two");
+        assert_eq!(two.title, "other");
+    }
+
+    #[test]
+    fn recent_uses_untitled_when_no_text() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(dir.path().join("empty.jsonl"), "{\"type\":\"note\"}\n").expect("write");
+        let adapter = GenericJsonlAdapter::new("logs".into(), dir.path().to_path_buf());
+        let sessions = adapter.recent(10).expect("recent");
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].title, "(untitled)");
+        assert!(sessions[0].preview.is_none());
+    }
+
+    #[test]
+    fn search_matches_text_or_content_fields() {
+        let dir = fixture_dir();
+        let adapter = GenericJsonlAdapter::new("logs".into(), dir.path().to_path_buf());
+        let hits = adapter.search("deploy", 10).expect("search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].matches.len(), 1);
+        assert_eq!(hits[0].matches[0].preview, "final deploy step");
+        let content_hits = adapter.search("second answer", 10).expect("search");
+        assert_eq!(content_hits.len(), 1);
+        assert!(
+            adapter.search("note", 10).expect("search").is_empty(),
+            "empty text lines and invalid lines never match"
+        );
+    }
+
+    #[test]
+    fn missing_dir_returns_empty() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let adapter = GenericJsonlAdapter::new("logs".into(), dir.path().join("nope"));
+        assert!(adapter.recent(10).expect("recent").is_empty());
+        assert!(adapter.search("x", 10).expect("search").is_empty());
+    }
+}
