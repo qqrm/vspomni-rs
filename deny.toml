@@ -1,9 +1,8 @@
 [advisories]
 yanked = "warn"
 # chrono is flagged unmaintained (RUSTSEC-2026-0543) but is the de-facto
-# standard date library; accept it as a warning rather than blocking CI.
-unmaintained = "warn"
-ignore = []
+# standard date library; ignore this advisory instead of migrating.
+ignore = ["RUSTSEC-2026-0543"]
 
 [licenses]
 allow = [
