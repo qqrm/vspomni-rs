@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::DateTime;
+use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags};
 use std::path::PathBuf;
 
@@ -49,14 +49,14 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
             .flatten()
             .map(|v| v * 1000)
     });
-    s.time_updated = ts.and_then(DateTime::from_timestamp_millis);
+    s.time_updated = ts.and_then(|ms| Timestamp::from_millisecond(ms).ok());
     let created = row.get::<_, Option<i64>>("created_at_ms")?.or_else(|| {
         row.get::<_, Option<i64>>("created_at")
             .ok()
             .flatten()
             .map(|v| v * 1000)
     });
-    s.time_created = created.and_then(DateTime::from_timestamp_millis);
+    s.time_created = created.and_then(|ms| Timestamp::from_millisecond(ms).ok());
     s.preview = row
         .get::<_, Option<String>>("first_user_message")?
         .or_else(|| row.get::<_, Option<String>>("preview").ok().flatten())

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -134,8 +134,7 @@ fn parse_lines(path: &PathBuf, limit: Option<usize>) -> (Vec<Match>, String, Str
         let time = obj
             .get("timestamp")
             .and_then(|v| v.as_str())
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(|d| d.with_timezone(&Utc));
+            .and_then(|s| s.parse::<Timestamp>().ok());
         matches.push(Match {
             kind: kind.to_string(),
             seq: idx,
@@ -170,7 +169,7 @@ impl Adapter for ClaudeAdapter {
             s.time_updated = meta.modified().ok().and_then(|t| {
                 t.duration_since(std::time::UNIX_EPOCH)
                     .ok()
-                    .and_then(|d| DateTime::from_timestamp_secs(d.as_secs() as i64))
+                    .and_then(|d| Timestamp::from_second(d.as_secs() as i64).ok())
             });
             out.push(s);
         }
@@ -204,7 +203,7 @@ impl Adapter for ClaudeAdapter {
             s.time_updated = meta.modified().ok().and_then(|t| {
                 t.duration_since(std::time::UNIX_EPOCH)
                     .ok()
-                    .and_then(|d| DateTime::from_timestamp_secs(d.as_secs() as i64))
+                    .and_then(|d| Timestamp::from_second(d.as_secs() as i64).ok())
             });
             out.push(s);
             if out.len() >= limit {

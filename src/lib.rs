@@ -226,7 +226,7 @@ mod tests {
         assert!(ids.contains(&"oc1"));
         assert!(ids.contains(&"cx1"));
         assert!(ids.contains(&"cu1"));
-        let mut prev: Option<chrono::DateTime<chrono::Utc>> = None;
+        let mut prev: Option<jiff::Timestamp> = None;
         for s in &recent {
             if let Some(t) = s.time_updated {
                 if let Some(p) = prev {

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::DateTime;
+use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -100,7 +100,7 @@ fn headers_to_sessions(headers: &[Value]) -> Vec<Session> {
             s.time_created = h
                 .get("createdAt")
                 .and_then(Value::as_i64)
-                .and_then(DateTime::from_timestamp_millis);
+                .and_then(|ms| Timestamp::from_millisecond(ms).ok());
             Some(s)
         })
         .collect()

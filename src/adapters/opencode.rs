@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::DateTime;
+use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 
@@ -56,10 +56,10 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
     s.model = row.get::<_, Option<String>>("model")?;
     s.time_created = row
         .get::<_, Option<i64>>("time_created")?
-        .and_then(DateTime::from_timestamp_millis);
+        .and_then(|ms| Timestamp::from_millisecond(ms).ok());
     s.time_updated = row
         .get::<_, Option<i64>>("time_updated")?
-        .and_then(DateTime::from_timestamp_millis);
+        .and_then(|ms| Timestamp::from_millisecond(ms).ok());
     Ok(s)
 }
 
@@ -119,7 +119,7 @@ impl Adapter for OpencodeAdapter {
             Ok(Match {
                 kind,
                 seq: seq as usize,
-                time: ts.and_then(DateTime::from_timestamp_millis),
+                time: ts.and_then(|ms| Timestamp::from_millisecond(ms).ok()),
                 preview: extract_text(&raw).chars().take(4000).collect(),
             })
         })?;
