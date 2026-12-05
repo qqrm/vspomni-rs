@@ -51,6 +51,18 @@ enum Command {
     Sources,
 }
 
+fn format_minute(t: jiff::Timestamp) -> String {
+    t.to_zoned(jiff::tz::TimeZone::UTC)
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+}
+
+fn format_second(t: jiff::Timestamp) -> String {
+    t.to_zoned(jiff::tz::TimeZone::UTC)
+        .strftime("%Y-%m-%d %H:%M:%S")
+        .to_string()
+}
+
 fn print_sessions(sessions: &[vspomni::model::Session], format: &str) -> Result<()> {
     if format == "json" {
         println!("{}", serde_json::to_string_pretty(sessions)?);
@@ -63,7 +75,7 @@ fn print_sessions(sessions: &[vspomni::model::Session], format: &str) -> Result<
     for s in sessions {
         let when = s
             .time_updated
-            .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+            .map(format_minute)
             .unwrap_or_else(|| "?".into());
         println!(
             "{:<9} {:<26} {} — {}",
@@ -122,10 +134,7 @@ fn main() -> Result<()> {
                 println!("no messages for {session_id}");
             } else {
                 for m in messages {
-                    let when = m
-                        .time
-                        .map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string())
-                        .unwrap_or_else(|| "?".into());
+                    let when = m.time.map(format_second).unwrap_or_else(|| "?".into());
                     println!("[{} #{} {}] {}", m.kind, m.seq, when, m.preview);
                 }
             }

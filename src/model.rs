@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// A session summary, normalised across all harness adapters.
@@ -12,9 +12,9 @@ pub struct Session {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub time_created: Option<DateTime<Utc>>,
+    pub time_created: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub time_updated: Option<DateTime<Utc>>,
+    pub time_updated: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -28,7 +28,7 @@ pub struct Match {
     #[serde(default)]
     pub seq: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub time: Option<DateTime<Utc>>,
+    pub time: Option<Timestamp>,
     pub preview: String,
 }
 
