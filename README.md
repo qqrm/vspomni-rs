@@ -139,6 +139,18 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
+## Releasing
+
+1. Bump `version` in `Cargo.toml`, open a PR, merge to `main`.
+2. Tag the merge commit as `vX.Y.Z` and push the tag.
+3. The release workflow builds Linux/Windows/macOS artifacts with SHA-256
+   checksums, creates a GitHub release, and publishes the crate to crates.io
+   through trusted publishing (OIDC — no long-lived tokens anywhere).
+
+One-time setup on crates.io (owner action): crate **Settings → Trusted
+Publishing** → add a GitHub publisher for `qqrm/vspomni-rs`, workflow
+`release.yml`, environment `crates-io`.
+
 ## License
 
 MIT OR Apache-2.0, at your option.
