@@ -52,13 +52,13 @@ enum Command {
 }
 
 fn format_minute(t: jiff::Timestamp) -> String {
-    t.to_zoned(jiff::tz::TimeZone::UTC)
+    t.to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .strftime("%Y-%m-%d %H:%M")
         .to_string()
 }
 
 fn format_second(t: jiff::Timestamp) -> String {
-    t.to_zoned(jiff::tz::TimeZone::UTC)
+    t.to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .strftime("%Y-%m-%d %H:%M:%S")
         .to_string()
 }
